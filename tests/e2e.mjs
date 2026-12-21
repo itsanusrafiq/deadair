@@ -25,6 +25,9 @@ ff('-f', 'lavfi', '-i', 'testsrc=s=320x240:r=15:d=3', '-f', 'lavfi', '-i', 'anul
 // A loud 60 Hz hum all the way through, and a steady tone to use as music.
 ff('-f', 'lavfi', '-i', 'color=gray:s=320x180:r=15:d=8', '-f', 'lavfi', '-i', "aevalsrc='0.3*sin(2*PI*60*t)+0.2*sin(2*PI*700*t)*lt(mod(t,2),0.8)':s=48000:d=8", '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', f('fan.mp4'))
 ff('-f', 'lavfi', '-i', 'sine=f=440:d=1:r=44100', f('music.wav'))
+// Surround sound with the voice in the centre only, and a picture that ends before the sound does.
+ff('-i', f('sync.mp4'), '-c:v', 'copy', '-af', 'pan=5.1|FC=c0', '-c:a', 'aac', '-t', '6', f('surround.mp4'))
+ff('-f', 'lavfi', '-i', 'color=gray:s=320x180:r=30:d=5', '-f', 'lavfi', '-i', beep.replace('d=12', 'd=8'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', f('short-picture.mp4'))
 writeFileSync(f('junk.mp4'), Buffer.alloc(5000, 7))
 
 const server = await preview({ preview: { port: 4199, strictPort: false }, logLevel: 'error' })
@@ -96,6 +99,21 @@ const tests = {
     assert.equal(await cutCount(page), 0)
     await save(page, f('silent-out.mp4'))
     assert.ok(Math.abs(probe(f('silent-out.mp4'))[0].duration - 3) < 0.15)
+  },
+  async 'surround sound keeps the voice'() {
+    const page = await open(f('surround.mp4'))
+    await editor(page)
+    await save(page, f('surround-out.mp4'))
+    const [peak] = detect(f('surround-out.mp4'), ['-af', 'volumedetect'], /max_volume: (-?[\d.]+)/g)
+    assert.ok(peak > -20, `loudest sound is ${peak} dB`)
+  },
+  async 'the picture freezes when it ends before the sound'() {
+    const page = await open(f('short-picture.mp4'))
+    await editor(page)
+    await save(page, f('short-out.mp4'))
+    const [v, a] = probe(f('short-out.mp4'))
+    assert.ok(Math.abs(v.duration - a.duration) < 0.06, `${v.duration} and ${a.duration}`)
+    assert.deepEqual(page.errors, [])
   },
   async 'a loud fan does not hide the pauses'() {
     const page = await open(f('fan.mp4'))

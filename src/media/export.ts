@@ -1,4 +1,4 @@
-import { AudioBufferSink, AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, StreamTarget, VideoSampleSink, canEncodeAudio, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec, type StreamTargetChunk } from 'mediabunny'
+import { AudioBufferSink, AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, StreamTarget, VideoSampleSink, type VideoSample, canEncodeAudio, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec, type StreamTargetChunk } from 'mediabunny'
 import type { Caption } from '../core/captions'
 import { outputSize, type Project } from '../core/project'
 import { rangeAt, type Range } from '../core/ranges'
@@ -96,20 +96,34 @@ export async function exportVideo(job: ExportJob): Promise<Blob | null> {
 
       const doVideo = async () => {
         let last = -1
+        let covered = 0
+        const show = async (s: VideoSample, from: number, duration: number) => {
+          const t = at + from
+          drawPicture(ctx, (c, ...a) => s.draw(c, ...a), { ...size, sourceWidth: source.width, sourceHeight: source.height, closer: i % 2 === 1 }, project.frame)
+          drawOverlay(ctx, size.width, size.height, t, captions, project)
+          await videoOut.add(t, Math.max(0.001, duration))
+          covered = from + duration
+          job.onProgress(Math.min(0.99, t / total))
+        }
+        /** Freezes one picture where the recording has sound but no video, so captions keep moving. */
+        const hold = async (s: VideoSample, from: number, to: number) => {
+          for (let f = from; to - f > 0.001; f += 1 / 30) signal.throwIfAborted(), await show(s, f, Math.min(1 / 30, to - f))
+        }
         for await (const s of pictures.samples(r.start, r.end)) {
           try {
             signal.throwIfAborted()
             const from = Math.max(0, s.timestamp - r.start)
             if (from >= span || (last >= 0 && from - last < frameGap)) continue
+            if (last < 0 && from > 0.05) await hold(s, 0, from)
             last = from
-            const t = at + from
-            drawPicture(ctx, (c, ...a) => s.draw(c, ...a), { ...size, sourceWidth: source.width, sourceHeight: source.height, closer: i % 2 === 1 }, project.frame)
-            drawOverlay(ctx, size.width, size.height, t, captions, project)
-            await videoOut.add(t, Math.max(0.001, Math.min(s.duration || 1 / source.fps, span - from)))
-            job.onProgress(Math.min(0.99, t / total))
+            await show(s, from, Math.min(s.duration || 1 / source.fps, span - from))
           } finally {
             s.close()
           }
+        }
+        if (span - covered > 0.05) {
+          const s = (await pictures.getSample(r.start + covered)) ?? (await pictures.getSample(await source.video.getFirstTimestamp()))
+          if (s) await hold(s, covered, span).finally(() => s.close())
         }
       }
       const doAudio = () => copyAudio(sounds, r, frames, { sampleRate, channels, gain, signal }, (b, from) => {
@@ -153,6 +167,22 @@ interface AudioOptions {
   signal: AbortSignal
 }
 
+/** One output channel. Surround sound keeps the voice in the centre, so that has to be mixed in. */
+function channel(b: AudioBuffer, c: number): Float32Array {
+  const main = b.getChannelData(Math.min(c, b.numberOfChannels - 1))
+  if (b.numberOfChannels < 3) return main
+  const out = Float32Array.from(main)
+  const add = (from: number, share: number) => b.getChannelData(from).forEach((v, i) => (out[i] += v * share))
+  // Four channels are left, right, and two rears. Three, five and more have a centre.
+  if (b.numberOfChannels === 4) add(2 + c, 0.5)
+  else {
+    add(2, 0.707)
+    if (b.numberOfChannels === 5) add(3 + c, 0.5)
+    if (b.numberOfChannels >= 6) add(4 + c, 0.5)
+  }
+  return out
+}
+
 /** Copies one kept piece, sample for sample, with a 4 ms fade at each end so joins do not click. */
 async function copyAudio(sink: AudioBufferSink, r: Range, frames: number, o: AudioOptions, write: (b: AudioBuffer, from: number) => Promise<void>) {
   const BLOCK = o.sampleRate >> 1
@@ -174,7 +204,7 @@ async function copyAudio(sink: AudioBufferSink, r: Range, frames: number, o: Aud
       while (f >= blockStart + block.length) await flush()
       const upto = Math.min(stop, blockStart + block.length)
       for (let c = 0; c < o.channels; c++) {
-        const src = buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1))
+        const src = channel(buffer, c)
         const dst = block.getChannelData(c)
         for (let k = f; k < upto; k++) {
           const p = Math.max(0, (k - offset) * step)
