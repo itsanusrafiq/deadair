@@ -1,0 +1,170 @@
+import { AudioBufferSink, AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, StreamTarget, VideoSampleSink, canEncodeAudio, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec, type StreamTargetChunk } from 'mediabunny'
+import type { Caption } from '../core/captions'
+import { outputSize, type Project } from '../core/project'
+import type { Range } from '../core/ranges'
+import { RATE } from '../core/silence'
+import { drawOverlay, drawPicture, loadFonts } from './draw'
+import { UserError, type Source } from './source'
+
+export interface ExportJob {
+  source: Source
+  project: Project
+  kept: Range[]
+  /** Timed against the finished cut. */
+  captions: Caption[]
+  threshold: number
+  /** Pixels on the short side. */
+  short: number
+  onProgress: (p: number) => void
+  signal: AbortSignal
+  /** When given, the file is written straight to disk. */
+  writable?: WritableStream<StreamTargetChunk>
+}
+
+/** How much to turn the voice up or down so it lands at a normal level for social video. */
+export function voiceGain(db: Float32Array, kept: Range[], threshold: number) {
+  let sum = 0
+  let n = 0
+  for (const r of kept) {
+    for (let i = Math.floor(r.start * RATE); i < Math.min(db.length, r.end * RATE); i++) {
+      if (db[i] >= threshold) (sum += 10 ** (db[i] / 10)), n++
+    }
+  }
+  if (!n) return 1
+  const level = 10 * Math.log10(sum / n)
+  return 10 ** (Math.max(-12, Math.min(18, -17 - level)) / 20)
+}
+
+/** Leaves normal levels alone and rounds off peaks instead of clipping them. */
+export function limit(x: number) {
+  const a = Math.abs(x)
+  if (a <= 0.75) return x
+  return Math.sign(x) * (0.75 + 0.23 * Math.tanh((a - 0.75) / 0.23))
+}
+
+export async function exportVideo(job: ExportJob): Promise<Blob | null> {
+  const { source, project, kept, captions, signal } = job
+  if (!kept.length) throw new UserError('Everything is cut, so there is nothing to export. Put a piece back first.')
+  if (!('VideoEncoder' in window)) throw new UserError('This browser cannot make video files. Use a recent Chrome, Edge or Safari.')
+
+  const size = outputSize(project.frame.aspect, source.width, source.height, job.short)
+  const bitrate = Math.round(size.width * size.height * Math.min(60, source.fps) * 0.11)
+  const codec = await getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], { ...size, bitrate })
+  if (!codec) throw new UserError(`This device cannot make a ${size.width} by ${size.height} video. Pick a smaller size.`)
+
+  const sampleRate = source.sampleRate === 44100 ? 44100 : 48000
+  const channels = Math.min(2, source.channels)
+  const audioBitrate = 160_000
+  if (!(await canEncodeAudio('aac', { numberOfChannels: channels, sampleRate, bitrate: audioBitrate }))) {
+    // Firefox and Chrome on Linux have no AAC, and phones expect it, so bring our own.
+    await import('@mediabunny/aac-encoder').then((m) => m.registerAacEncoder()).catch(() => {})
+  }
+  const audioCodec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: channels, sampleRate, bitrate: audioBitrate })
+  if (!audioCodec) throw new UserError('This browser cannot make sound files. Use a recent Chrome, Edge or Safari.')
+
+  await loadFonts(project.style.font, project.hook.text + captions.map((c) => c.text).join(''))
+  signal.throwIfAborted()
+
+  const canvas = document.createElement('canvas')
+  canvas.width = size.width
+  canvas.height = size.height
+  const ctx = canvas.getContext('2d', { alpha: false })!
+  const target = job.writable ? new StreamTarget(job.writable, { chunked: true }) : new BufferTarget()
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: job.writable ? false : 'in-memory' }), target })
+  const videoOut = new CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 2 })
+  const audioOut = new AudioBufferSource({ codec: audioCodec, bitrate: audioBitrate })
+  output.addVideoTrack(videoOut)
+  output.addAudioTrack(audioOut)
+
+  const gain = project.level ? voiceGain(source.db, kept, job.threshold) : 1
+  const total = kept.reduce((s, r) => s + r.end - r.start, 0)
+  const frameGap = 1 / 60.5
+
+  try {
+    await output.start()
+    const pictures = new VideoSampleSink(source.video)
+    const sounds = new AudioBufferSink(source.audio)
+    // Pieces are laid end to end in whole audio samples, and pictures follow, so sync never drifts.
+    let framesOut = 0
+    for (const [i, r] of kept.entries()) {
+      const frames = Math.round((r.end - r.start) * sampleRate)
+      const at = framesOut / sampleRate
+      const span = frames / sampleRate
+
+      const doVideo = async () => {
+        let last = -1
+        for await (const s of pictures.samples(r.start, r.end)) {
+          try {
+            signal.throwIfAborted()
+            const from = Math.max(0, s.timestamp - r.start)
+            if (from >= span || (last >= 0 && from - last < frameGap)) continue
+            last = from
+            const t = at + from
+            drawPicture(ctx, (c, ...a) => s.draw(c, ...a), { ...size, sourceWidth: source.width, sourceHeight: source.height, closer: i % 2 === 1 }, project.frame)
+            drawOverlay(ctx, size.width, size.height, t, captions, project)
+            await videoOut.add(t, Math.max(0.001, Math.min(s.duration || 1 / source.fps, span - from)))
+            job.onProgress(Math.min(0.99, t / total))
+          } finally {
+            s.close()
+          }
+        }
+      }
+      const doAudio = () => copyAudio(sounds, r, frames, { sampleRate, channels, gain, signal }, (b) => audioOut.add(b))
+      await Promise.all([doVideo(), doAudio()])
+      framesOut += frames
+    }
+    signal.throwIfAborted()
+    await output.finalize()
+    job.onProgress(1)
+    return target instanceof BufferTarget ? new Blob([target.buffer!], { type: 'video/mp4' }) : null
+  } catch (e) {
+    if (output.state !== 'finalized' && output.state !== 'canceled') await output.cancel().catch(() => {})
+    throw e
+  }
+}
+
+interface AudioOptions {
+  sampleRate: number
+  channels: number
+  gain: number
+  signal: AbortSignal
+}
+
+/** Copies one kept piece, sample for sample, with a 4 ms fade at each end so joins do not click. */
+async function copyAudio(sink: AudioBufferSink, r: Range, frames: number, o: AudioOptions, write: (b: AudioBuffer) => Promise<void>) {
+  const BLOCK = o.sampleRate >> 1
+  const fade = Math.min(Math.floor(o.sampleRate * 0.004), frames >> 1)
+  let block = new AudioBuffer({ length: Math.min(BLOCK, Math.max(1, frames)), numberOfChannels: o.channels, sampleRate: o.sampleRate })
+  let blockStart = 0
+  const flush = async () => {
+    await write(block)
+    blockStart += block.length
+    if (blockStart < frames) block = new AudioBuffer({ length: Math.min(BLOCK, frames - blockStart), numberOfChannels: o.channels, sampleRate: o.sampleRate })
+  }
+  for await (const { buffer, timestamp } of sink.buffers(r.start, r.end)) {
+    o.signal.throwIfAborted()
+    const offset = (timestamp - r.start) * o.sampleRate
+    const step = buffer.sampleRate / o.sampleRate
+    let f = Math.max(blockStart, Math.round(offset))
+    const stop = Math.min(frames, Math.round(offset + buffer.length / step))
+    while (f < stop) {
+      while (f >= blockStart + block.length) await flush()
+      const upto = Math.min(stop, blockStart + block.length)
+      for (let c = 0; c < o.channels; c++) {
+        const src = buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1))
+        const dst = block.getChannelData(c)
+        for (let k = f; k < upto; k++) {
+          const p = Math.max(0, (k - offset) * step)
+          const i = Math.min(src.length - 1, Math.floor(p + 1e-6))
+          const frac = step === 1 ? 0 : p - i
+          const x = frac > 0 ? src[i] + (src[Math.min(src.length - 1, i + 1)] - src[i]) * frac : src[i]
+          const edge = fade ? Math.min(1, (k + 1) / fade, (frames - k) / fade) : 1
+          dst[k - blockStart] = limit(x * o.gain) * edge
+        }
+      }
+      f = upto
+    }
+  }
+  while (blockStart < frames) await flush()
+}
+

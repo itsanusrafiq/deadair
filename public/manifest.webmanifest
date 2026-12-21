@@ -1,0 +1,1 @@
+{ "name": "Dead Air", "short_name": "Dead Air", "description": "Cut the pauses out of your videos", "start_url": "./", "display": "standalone", "background_color": "#1b2327", "theme_color": "#3b2620", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

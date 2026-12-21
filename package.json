@@ -1,0 +1,30 @@
+{
+  "name": "deadair",
+  "version": "1.0.0",
+  "description": "Cut the pauses out of talking videos, in the browser",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run tests/core.test.ts",
+    "e2e": "node tests/e2e.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/baloo-2": "^5.3.1",
+    "@fontsource-variable/baloo-bhaijaan-2": "^5.3.1",
+    "@fontsource/anton": "^5.3.1",
+    "@mediabunny/aac-encoder": "^1.66.8",
+    "@preact/signals": "^2.12.0",
+    "mediabunny": "^1.66.8",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}
