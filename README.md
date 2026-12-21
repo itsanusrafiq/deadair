@@ -13,13 +13,13 @@ Editing is the thing creators complain about most. In [an analysis of 27,555 You
 - **Makes shorts from long videos.** Select a part and press *Keep only this*.
 - **Times captions to your voice.** Paste your script. The words are matched to your pauses, so the timing is corrected at every breath. English, Urdu, Hindi and other languages work, including right-to-left text. SRT and VTT files load too.
 - **Reframes.** 9:16, 4:5, 1:1 or 16:9, with pan, zoom, opening text, and an optional punch-in that disguises jump cuts.
-- **Levels your voice** and holds back loud peaks.
+- **Handles sound.** Levels your voice, holds back loud peaks, and can loop music quietly underneath.
 - **Exports** MP4 at 1080p or 720p, captions as SRT, a cover picture, and an EDL cut list for DaVinci Resolve or Premiere Pro.
 
 ## What it does not do
 
 - It does not write captions by listening. You need a script or a subtitle file.
-- It finds pauses by loudness. Music under your voice, or a loud room, will hide them.
+- It finds pauses by loudness. A fan or air conditioner is filtered out while measuring, but music or other people talking will hide them.
 - It needs a browser with WebCodecs: recent Chrome, Edge or Safari. Automated tests cover Chromium only.
 - Recordings over about 8 minutes are written straight to disk in Chrome and Edge. Other browsers hold the result in memory, so very long videos can run out.
 

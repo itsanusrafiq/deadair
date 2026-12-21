@@ -4,13 +4,13 @@ import { rangeAt } from '../core/ranges'
 import { Drop } from './Drop'
 import { clearResult, ExportPanel, job } from './ExportPanel'
 import { Icon } from './icons'
-import { CaptionPanel, CutPanel, FramePanel } from './panels'
+import { CaptionPanel, CutPanel, FramePanel, SoundPanel } from './panels'
 import { nudge, pause, seek, toggle } from './player'
 import { Preview } from './Preview'
-import { canRedo, canUndo, clock, closeFile, cuts, editRange, mark, markHere, notice, openFile, opening, playhead, problem, redo, selection, source, timeline, undo } from './store'
+import { canRedo, canUndo, clock, closeFile, cuts, editRange, loadMusic, mark, markHere, notice, openFile, opening, playhead, problem, redo, selection, source, timeline, undo } from './store'
 import { Tape } from './Tape'
 
-const TABS = { cuts: 'Cuts', captions: 'Captions', frame: 'Frame', export: 'Export' }
+const TABS = { cuts: 'Cuts', captions: 'Captions', frame: 'Frame', sound: 'Sound', export: 'Export' }
 type Tab = keyof typeof TABS
 const tab = signal<Tab>('cuts')
 
@@ -81,6 +81,7 @@ function Tabs() {
         {tab.value === 'cuts' && <CutPanel />}
         {tab.value === 'captions' && <CaptionPanel />}
         {tab.value === 'frame' && <FramePanel />}
+        {tab.value === 'sound' && <SoundPanel />}
         {tab.value === 'export' && <ExportPanel />}
       </div>
     </aside>
@@ -133,7 +134,11 @@ export function App() {
       e.preventDefault()
       setOver(false)
       const f = e.dataTransfer?.files[0]
-      if (f && !job.value) pause(), clearResult(), void openFile(f)
+      if (!f || job.value) return
+      if (source.value && f.type.startsWith('audio/')) return (tab.value = 'sound'), void loadMusic(f)
+      pause()
+      clearResult()
+      void openFile(f)
     }
     const drag = (e: DragEvent) => {
       if (!e.dataTransfer?.types.includes('Files')) return

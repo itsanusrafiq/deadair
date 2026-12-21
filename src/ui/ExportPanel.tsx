@@ -5,10 +5,10 @@ import { formatEdl } from '../core/edl'
 import { outputSize } from '../core/project'
 import { exportVideo, makeCover } from '../media/export'
 import { UserError } from '../media/source'
-import { Check, Choice } from './controls'
+import { Choice } from './controls'
 import { fileStem } from './panels'
 import { pause } from './player'
-import { captionsOut, change, clock, cuts, kept, notice, playhead, project, source, threshold, timeline } from './store'
+import { captionsOut, clock, cuts, kept, music, notice, playhead, project, source, threshold, timeline } from './store'
 
 type Job = { progress: number; began: number; stop: AbortController }
 export const job = signal<Job | null>(null)
@@ -96,6 +96,7 @@ async function start() {
       kept: kept.value,
       captions: captionsOut.value,
       threshold: threshold.value,
+      music: music.value,
       short: short.value,
       signal: stop.signal,
       writable,
@@ -151,7 +152,6 @@ export function ExportPanel() {
       {failure.value && <p class="error" role="alert">{failure.value}</p>}
       <Choice label="Quality" value={String(short.value)} options={[{ value: '1080', label: '1080p' }, { value: '720', label: '720p' }]} onChange={(v) => (short.value = +v)} />
       <p class="hint">MP4, {size(short.value)}, {clock(timeline.value.duration)} long. No watermark.</p>
-      <Check label="Bring my voice to a normal level" hint="Lifts quiet recordings and holds back loud peaks." checked={p.level} onChange={(level) => change({ level })} />
       <button class="primary wide" onClick={start} disabled={!kept.value.length}>{r ? 'Export again' : 'Export video'}</button>
       <hr />
       <h2>Other files</h2>

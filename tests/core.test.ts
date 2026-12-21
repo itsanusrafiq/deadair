@@ -4,6 +4,7 @@ import { cleanProject, defaultProject, outputSize } from '../src/core/project'
 import { formatEdl } from '../src/core/edl'
 import { intersect, invert, length, normalise, rangeAt, subtract } from '../src/core/ranges'
 import { applyEdits, autoCuts, autoThreshold, findSpeech, keptRanges, RATE, toDb } from '../src/core/silence'
+import { VoiceBand } from '../src/media/voice'
 import { Timeline } from '../src/core/timeline'
 
 const r = (start: number, end: number) => ({ start, end })
@@ -154,4 +155,15 @@ describe('saved projects', () => {
     expect(outputSize('source', 853, 480, 720)).toEqual({ width: 1280, height: 720 })
     expect(outputSize('source', 333, 777, 720).height % 2).toBe(0)
   })
+})
+
+it('hears past a fan', () => {
+  const level = (hz: number) => {
+    const x = Float32Array.from({ length: 48000 }, (_, i) => Math.sin((2 * Math.PI * hz * i) / 48000))
+    new VoiceBand(48000).run(x, x.length)
+    return toDb(Math.sqrt(x.slice(24000).reduce((s, v) => s + v * v, 0) / 24000)) + 3
+  }
+  expect(level(60)).toBeLessThan(-30)
+  expect(Math.abs(level(500))).toBeLessThan(1)
+  expect(Math.abs(level(2000))).toBeLessThan(1.5)
 })

@@ -137,6 +137,7 @@ textarea { resize: vertical; min-height: 64px; }
 .colours { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .colours label { display: flex; align-items: center; justify-content: space-between; font-weight: 550; }
 input[type='color'] { width: 46px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--well); cursor: pointer; }
+.song { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
 .rows li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 5px 6px; font-variant-numeric: tabular-nums; content-visibility: auto; contain-intrinsic-height: auto 41px; }
 .rows .here { background: var(--chip); }

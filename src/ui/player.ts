@@ -1,6 +1,7 @@
-import { effect, signal } from '@preact/signals'
+import { computed, effect, signal } from '@preact/signals'
 import { rangeAt } from '../core/ranges'
-import { kept, playhead, playing, source, timeline, videoUrl } from './store'
+import { musicFade, musicGain } from '../media/music'
+import { kept, music, playhead, playing, project, source, timeline, videoUrl } from './store'
 
 /** One hidden video element does the decoding and the sound for the preview. */
 export const video = document.createElement('video')
@@ -32,6 +33,26 @@ effect(() => {
   }
 })
 
+// The music plays from its own element and is kept in step with the finished cut.
+const song = new Audio()
+song.loop = true
+effect(() => {
+  const m = music.value
+  if (m) song.src = m.url
+  else song.pause(), song.removeAttribute('src')
+})
+const songGain = computed(() => (music.value ? musicGain(music.value.buffer, project.value.music) : 0))
+function syncSong() {
+  const m = music.peek()
+  if (!m) return
+  const t = timeline.peek().toOutput(playhead.peek())
+  song.volume = Math.max(0, Math.min(1, songGain.peek() * musicFade(t, timeline.peek().duration)))
+  const want = t % m.buffer.duration
+  const off = Math.abs(song.currentTime - want)
+  if (Math.min(off, m.buffer.duration - off) > 0.4) song.currentTime = want
+  if (song.paused && playing.peek()) void song.play().catch(() => {})
+}
+
 let raf = 0
 function loop() {
   if (!playing.peek()) return
@@ -48,6 +69,7 @@ function loop() {
       }
       video.currentTime = next.start
     } else playhead.value = t
+    syncSong()
     tick()
   }
   raf = requestAnimationFrame(loop)
@@ -75,6 +97,7 @@ export function pause() {
   playing.value = false
   cancelAnimationFrame(raf)
   video.pause()
+  song.pause()
 }
 
 export const toggle = () => (playing.peek() ? pause() : void play())

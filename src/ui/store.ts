@@ -4,6 +4,7 @@ import { cleanProject, defaultProject, type Project } from '../core/project'
 import { intersect } from '../core/ranges'
 import { applyEdits, autoCuts, autoThreshold, findSpeech, keptRanges } from '../core/silence'
 import { Timeline } from '../core/timeline'
+import { openMusic, type Music } from '../media/music'
 import { openSource, UserError, type Source } from '../media/source'
 
 export const source = signal<Source | null>(null)
@@ -12,6 +13,18 @@ export const project = signal<Project>(defaultProject())
 export const opening = signal<{ name: string; progress: number } | null>(null)
 export const problem = signal('')
 export const notice = signal('')
+
+/** Chosen for this visit only. Browsers do not let a page reopen a file by itself. */
+export const music = signal<Music | null>(null)
+export async function loadMusic(file: File | null) {
+  try {
+    const next = file && (await openMusic(file))
+    if (music.value) URL.revokeObjectURL(music.value.url)
+    music.value = next
+  } catch (e) {
+    notice.value = (e as Error).message
+  }
+}
 
 /** Playhead, in original time. */
 export const playhead = signal(0)

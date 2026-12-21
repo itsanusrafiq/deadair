@@ -29,6 +29,8 @@ export interface Project {
   frame: { aspect: Aspect; fill: boolean; x: number; y: number; zoom: number; punch: number }
   hook: { text: string; seconds: number }
   level: boolean
+  /** Music loudness next to the voice, 0 to 1. */
+  music: number
 }
 
 export const defaultProject = (): Project => ({
@@ -41,6 +43,7 @@ export const defaultProject = (): Project => ({
   frame: { aspect: '9:16', fill: true, x: 0, y: 0, zoom: 1, punch: 0 },
   hook: { text: '', seconds: 3 },
   level: true,
+  music: 0.12,
 })
 
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d)
@@ -80,6 +83,7 @@ export function cleanProject(raw: unknown): Project {
     frame: { aspect: one(fr.aspect, ['9:16', '4:5', '1:1', '16:9', 'source'], d.frame.aspect), fill: bool(fr.fill, true), x: num(fr.x, -1, 1, 0), y: num(fr.y, -1, 1, 0), zoom: num(fr.zoom, 1, 3, 1), punch: num(fr.punch, 0, 0.4, 0) },
     hook: { text: str(hk.text, 200), seconds: num(hk.seconds, 1, 15, d.hook.seconds) },
     level: bool(p.level, d.level),
+    music: num(p.music, 0, 1, d.music),
   }
 }
 

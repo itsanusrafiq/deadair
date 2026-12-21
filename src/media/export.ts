@@ -4,6 +4,7 @@ import { outputSize, type Project } from '../core/project'
 import { rangeAt, type Range } from '../core/ranges'
 import { RATE } from '../core/silence'
 import { drawOverlay, drawPicture, loadFonts } from './draw'
+import { musicFade, musicGain, type Music } from './music'
 import { UserError, type Source } from './source'
 
 export interface ExportJob {
@@ -13,6 +14,7 @@ export interface ExportJob {
   /** Timed against the finished cut. */
   captions: Caption[]
   threshold: number
+  music: Music | null
   /** Pixels on the short side. */
   short: number
   onProgress: (p: number) => void
@@ -79,6 +81,7 @@ export async function exportVideo(job: ExportJob): Promise<Blob | null> {
   const gain = project.level ? voiceGain(source.db, kept, job.threshold) : 1
   const total = kept.reduce((s, r) => s + r.end - r.start, 0)
   const frameGap = 1 / 60.5
+  const bed = job.music && project.music > 0 ? { buffer: job.music.buffer, gain: musicGain(job.music.buffer, project.music) } : null
 
   try {
     await output.start()
@@ -109,7 +112,10 @@ export async function exportVideo(job: ExportJob): Promise<Blob | null> {
           }
         }
       }
-      const doAudio = () => copyAudio(sounds, r, frames, { sampleRate, channels, gain, signal }, (b) => audioOut.add(b))
+      const doAudio = () => copyAudio(sounds, r, frames, { sampleRate, channels, gain, signal }, (b, from) => {
+        if (bed) addMusic(b, bed.buffer, bed.gain, at + from / sampleRate, total)
+        return audioOut.add(b)
+      })
       await Promise.all([doVideo(), doAudio()])
       framesOut += frames
     }
@@ -123,6 +129,23 @@ export async function exportVideo(job: ExportJob): Promise<Blob | null> {
   }
 }
 
+/** Lays looped music under a block of voice that starts at t in the finished video. */
+function addMusic(b: AudioBuffer, music: AudioBuffer, gain: number, t: number, total: number) {
+  const step = music.sampleRate / b.sampleRate
+  for (let c = 0; c < b.numberOfChannels; c++) {
+    const out = b.getChannelData(c)
+    const src = music.getChannelData(Math.min(c, music.numberOfChannels - 1))
+    const right = b.numberOfChannels === 1 && music.numberOfChannels > 1 ? music.getChannelData(1) : null
+    const at = (i: number) => (right ? (src[i] + right[i]) / 2 : src[i])
+    for (let i = 0; i < out.length; i++) {
+      const p = (t * music.sampleRate + i * step) % src.length
+      const k = Math.floor(p)
+      const a = at(k)
+      out[i] = limit(out[i] + (a + (at((k + 1) % src.length) - a) * (p - k)) * gain * musicFade(t + i / b.sampleRate, total))
+    }
+  }
+}
+
 interface AudioOptions {
   sampleRate: number
   channels: number
@@ -131,13 +154,13 @@ interface AudioOptions {
 }
 
 /** Copies one kept piece, sample for sample, with a 4 ms fade at each end so joins do not click. */
-async function copyAudio(sink: AudioBufferSink, r: Range, frames: number, o: AudioOptions, write: (b: AudioBuffer) => Promise<void>) {
+async function copyAudio(sink: AudioBufferSink, r: Range, frames: number, o: AudioOptions, write: (b: AudioBuffer, from: number) => Promise<void>) {
   const BLOCK = o.sampleRate >> 1
   const fade = Math.min(Math.floor(o.sampleRate * 0.004), frames >> 1)
   let block = new AudioBuffer({ length: Math.min(BLOCK, Math.max(1, frames)), numberOfChannels: o.channels, sampleRate: o.sampleRate })
   let blockStart = 0
   const flush = async () => {
-    await write(block)
+    await write(block, blockStart)
     blockStart += block.length
     if (blockStart < frames) block = new AudioBuffer({ length: Math.min(BLOCK, frames - blockStart), numberOfChannels: o.channels, sampleRate: o.sampleRate })
   }

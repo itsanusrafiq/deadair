@@ -1,5 +1,6 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, Input, type InputAudioTrack, type InputVideoTrack } from 'mediabunny'
 import { RATE, toDb } from '../core/silence'
+import { VoiceBand } from './voice'
 
 export interface Source {
   file: File
@@ -62,6 +63,7 @@ async function measure(track: InputAudioTrack, duration: number, onProgress: (p:
   const n = new Uint32Array(bins)
   let buf = new Float32Array(0)
   let shown = 0
+  const bands: VoiceBand[] = []
   for await (const sample of new AudioSampleSink(track).samples()) {
     try {
       signal.throwIfAborted()
@@ -69,6 +71,7 @@ async function measure(track: InputAudioTrack, duration: number, onProgress: (p:
       if (buf.length < frames) buf = new Float32Array(frames)
       for (let c = 0; c < sample.numberOfChannels; c++) {
         sample.copyTo(buf, { planeIndex: c, format: 'f32-planar' })
+        ;(bands[c] ??= new VoiceBand(sample.sampleRate)).run(buf, frames)
         for (let i = 0; i < frames; i++) {
           const bin = Math.floor((sample.timestamp + i / sample.sampleRate) * RATE)
           if (bin >= 0 && bin < bins) (sum[bin] += buf[i] * buf[i]), n[bin]++

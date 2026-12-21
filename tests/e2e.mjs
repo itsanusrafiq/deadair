@@ -22,6 +22,9 @@ ff('-display_rotation', '90', '-i', f('flat.mp4'), '-c', 'copy', f('phone.mp4'))
 ff('-i', f('flat.mp4'), '-an', '-c', 'copy', f('mute.mp4'))
 ff('-i', f('flat.mp4'), '-vn', '-c', 'copy', f('sound.m4a'))
 ff('-f', 'lavfi', '-i', 'testsrc=s=320x240:r=15:d=3', '-f', 'lavfi', '-i', 'anullsrc=r=48000', '-t', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', f('silent.mp4'))
+// A loud 60 Hz hum all the way through, and a steady tone to use as music.
+ff('-f', 'lavfi', '-i', 'color=gray:s=320x180:r=15:d=8', '-f', 'lavfi', '-i', "aevalsrc='0.3*sin(2*PI*60*t)+0.2*sin(2*PI*700*t)*lt(mod(t,2),0.8)':s=48000:d=8", '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', f('fan.mp4'))
+ff('-f', 'lavfi', '-i', 'sine=f=440:d=1:r=44100', f('music.wav'))
 writeFileSync(f('junk.mp4'), Buffer.alloc(5000, 7))
 
 const server = await preview({ preview: { port: 4199, strictPort: false }, logLevel: 'error' })
@@ -93,6 +96,26 @@ const tests = {
     assert.equal(await cutCount(page), 0)
     await save(page, f('silent-out.mp4'))
     assert.ok(Math.abs(probe(f('silent-out.mp4'))[0].duration - 3) < 0.15)
+  },
+  async 'a loud fan does not hide the pauses'() {
+    const page = await open(f('fan.mp4'))
+    await editor(page)
+    assert.equal(await cutCount(page), 4)
+  },
+  async 'music runs under the whole cut and fades out'() {
+    const page = await open(f('sync.mp4'))
+    await editor(page)
+    await tab(page, 'Sound')
+    await page.locator('[data-music]').setInputFiles(f('junk.mp4'))
+    await page.getByText(/music file could not be opened/).waitFor()
+    await page.locator('[data-music]').setInputFiles(f('music.wav'))
+    await page.getByText('music.wav').waitFor()
+    await save(page, f('music-out.mp4'))
+    const level = (from, to) => detect(f('music-out.mp4'), ['-af', `atrim=${from}:${to},bandpass=f=440:w=60,volumedetect`], /mean_volume: (-?[\d.]+)/g)[0]
+    const [middle, end] = [level(1, 2), level(3.35, 3.5)]
+    assert.ok(middle > -45 && middle < -28, `music is at ${middle} dB`)
+    assert.ok(end < middle - 6, `it ends at ${end} dB`)
+    assert.deepEqual(page.errors, [])
   },
   async 'edits, undo and coming back later'() {
     const page = await open(f('sync.mp4'))
@@ -192,7 +215,7 @@ const tests = {
     if (shots) await page.screenshot({ path: path.join(shots, 'phone-select.png') })
     await page.getByRole('button', { name: 'Keep only this' }).tap()
     assert.notEqual(await page.locator('.sum b').innerText(), before)
-    for (const name of ['Cuts', 'Captions', 'Frame', 'Export']) {
+    for (const name of ['Cuts', 'Captions', 'Frame', 'Sound', 'Export']) {
       await tab(page, name)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375, `${name} is wider than the screen`)
       if (shots) await page.screenshot({ path: path.join(shots, `phone-${name}.png`) })
@@ -216,7 +239,7 @@ for (const colorScheme of ['light', 'dark']) {
     await check('cuts')
     await tab(page, 'Captions')
     await page.getByRole('button', { name: 'Make captions' }).click()
-    for (const name of ['Captions', 'Frame', 'Export']) {
+    for (const name of ['Captions', 'Frame', 'Sound', 'Export']) {
       await tab(page, name)
       await check(name)
     }

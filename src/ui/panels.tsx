@@ -7,7 +7,7 @@ import { Check, Choice, Slider } from './controls'
 import { Icon } from './icons'
 import { seek } from './player'
 import { guides } from './Preview'
-import { autoLevel, change, clock, cuts, editRange, notice, playhead, project, saveLook, setCut, setFrame, setHook, setStyle, source, threshold, timeline, timeScript } from './store'
+import { autoLevel, change, clock, cuts, editRange, loadMusic, music, notice, playhead, project, saveLook, setCut, setFrame, setHook, setStyle, source, threshold, timeline, timeScript } from './store'
 
 const PACE = {
   gentle: { minSilence: 0.9, pad: 0.2 },
@@ -128,6 +128,29 @@ export function CaptionPanel() {
           </ul>
         </>
       )}
+    </>
+  )
+}
+
+export function SoundPanel() {
+  const p = project.value
+  const m = music.value
+  const file = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <Check label="Bring my voice to a normal level" hint="Lifts quiet recordings and holds back loud peaks. You hear this in the exported video." checked={p.level} onChange={(level) => change({ level })} />
+      <hr />
+      <h2>Music</h2>
+      {m ? (
+        <>
+          <div class="list-head"><span class="song">{m.name}</span><button class="link" onClick={() => void loadMusic(null)}>Remove</button></div>
+          <Slider label="Music volume" value={p.music} min={0} max={1} step={0.01} show={`${Math.round(p.music * 100)}%`} hint="100% is as loud as your voice. It loops if it is short, and fades out at the end." onInput={(v) => change({ music: v }, 'music')} />
+        </>
+      ) : (
+        <p class="hint">Plays quietly under your voice. Use music you have the right to use, or the app you post to may mute your video.</p>
+      )}
+      <button class="wide" onClick={() => file.current!.click()}>{m ? 'Choose another song' : 'Add music'}</button>
+      <input ref={file} type="file" accept="audio/*" hidden data-music onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) void loadMusic(f); e.currentTarget.value = '' }} />
     </>
   )
 }
