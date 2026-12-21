@@ -106,6 +106,11 @@ describe('captions', () => {
     const [first] = [captionsFromScript('now try it with a video of your own', [r(0, 5)], { maxWords: 4, maxChars: 99 })]
     expect(first.map((c) => splitWords(c.text).length)).toEqual([3, 3, 3])
   })
+  it('joins a word left alone by a short breath, but not across a comma', () => {
+    const texts = (s: string) => captionsFromScript(s, [r(0, 0.4), r(0.7, 1)], { maxWords: 4, maxChars: 40 }).map((c) => c.text)
+    expect(texts('ask not')).toEqual(['ask not'])
+    expect(texts('ask, not')).toEqual(['ask,', 'not'])
+  })
   it('is empty for an empty script or no speech', () => {
     expect(captionsFromScript('  ', [r(0, 2)], { maxWords: 3, maxChars: 20 })).toEqual([])
     expect(captionsFromScript('hi', [], { maxWords: 3, maxChars: 20 })).toEqual([])

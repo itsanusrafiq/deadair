@@ -9,6 +9,15 @@ import { seek } from './player'
 import { guides } from './Preview'
 import { autoLevel, change, clock, cuts, editRange, loadMusic, music, notice, playhead, project, saveLook, setCut, setFrame, setHook, setStyle, source, threshold, timeline, timeScript } from './store'
 
+const PAGE = 300
+const cutRows = signal(PAGE)
+const captionRows = signal(PAGE)
+/** Long lists arrive in parts, so typing stays quick. */
+function More({ total, shown }: { total: number; shown: typeof cutRows }) {
+  const rest = total - shown.value
+  return rest > 0 ? <button class="wide" onClick={() => (shown.value += PAGE)}>Show {Math.min(rest, PAGE)} more of {rest}</button> : null
+}
+
 const PACE = {
   gentle: { minSilence: 0.9, pad: 0.2 },
   natural: { minSilence: 0.45, pad: 0.1 },
@@ -36,7 +45,7 @@ export function CutPanel() {
       </div>
       {cuts.value.length ? (
         <ul class="rows">
-          {cuts.value.slice(0, 400).map((r) => (
+          {cuts.value.slice(0, cutRows.value).map((r) => (
             <li key={r.start} class={playhead.value >= r.start && playhead.value < r.end ? 'here' : ''}>
               <button class="row-main" onClick={() => seek(Math.max(0, r.start - 0.8))}>
                 <span>{clock(r.start, true)}</span>
@@ -49,6 +58,7 @@ export function CutPanel() {
       ) : (
         <p class="hint">No pauses found at this level. Move the silence level up, or shorten the pause length.</p>
       )}
+      <More total={cuts.value.length} shown={cutRows} />
     </>
   )
 }
@@ -108,7 +118,7 @@ export function CaptionPanel() {
             <button class="link" onClick={() => change({ captions: [] })}>Remove all</button>
           </div>
           <ul class="rows captions">
-            {p.captions.slice(0, 600).map((c) => {
+            {p.captions.slice(0, captionRows.value).map((c) => {
               const here = playhead.value >= c.start && playhead.value < c.end
               const gone = timeline.value.toOutput(c.end) - timeline.value.toOutput(c.start) < 0.03
               return (
@@ -126,6 +136,7 @@ export function CaptionPanel() {
               )
             })}
           </ul>
+          <More total={p.captions.length} shown={captionRows} />
         </>
       )}
     </>

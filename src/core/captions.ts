@@ -119,7 +119,22 @@ export function chunk(groups: Word[][], { maxWords, maxChars }: Chunking): Capti
     }
     flush()
   }
-  return holdShortGaps(out)
+  return holdShortGaps(joinStrays(out, { maxWords, maxChars }))
+}
+
+/** A short breath mid-sentence should not leave one word flashing up on its own. */
+function joinStrays(captions: Caption[], { maxWords, maxChars }: Chunking) {
+  const out: Caption[] = []
+  for (const c of captions) {
+    const last = out.at(-1)
+    const [a, b] = [last ? splitWords(last.text).length : 0, splitWords(c.text).length]
+    const fits = last && a + b <= maxWords && last.text.length + 1 + c.text.length <= maxChars
+    if (last && fits && (a === 1 || b === 1) && c.start - last.end < 0.45 && !PAUSE_MARK.test(last.text)) {
+      last.text += ` ${c.text}`
+      last.end = c.end
+    } else out.push(c)
+  }
+  return out
 }
 
 /** Keeps a caption up through a short breath so the text does not flicker. */
