@@ -3,16 +3,16 @@ import type { StreamTargetChunk } from 'mediabunny'
 import { formatSrt } from '../core/captions'
 import { formatEdl } from '../core/edl'
 import { outputSize } from '../core/project'
-import { exportVideo } from '../media/export'
+import { exportVideo, makeCover } from '../media/export'
 import { UserError } from '../media/source'
 import { Check, Choice } from './controls'
 import { fileStem } from './panels'
 import { pause } from './player'
-import { captionsOut, change, clock, cuts, kept, project, source, threshold, timeline } from './store'
+import { captionsOut, change, clock, cuts, kept, playhead, project, source, threshold, timeline } from './store'
 
 type Job = { progress: number; began: number; stop: AbortController }
 export const job = signal<Job | null>(null)
-const result = signal<{ url: string; name: string; bytes: number; seconds: number } | { saved: string } | null>(null)
+const result = signal<{ url: string; name: string; blob: Blob } | { saved: string } | null>(null)
 const failure = signal('')
 const short = signal(1080)
 
@@ -23,13 +23,29 @@ export function clearResult() {
   failure.value = ''
 }
 
-function saveText(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
+const saveText = (name: string, text: string) => saveBlob(name, new Blob([text], { type: 'text/plain;charset=utf-8' }))
+function saveBlob(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
   a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+const asFile = (b: Blob, name: string) => new File([b], name, { type: b.type })
+/** On phones this opens the share sheet, which is how a video gets into Photos, TikTok or Instagram. */
+const canShare = (b: Blob, name: string) => matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [asFile(b, name)] })
+
+async function saveCover() {
+  const s = source.value!
+  try {
+    const blob = await makeCover(s, project.value, kept.value, captionsOut.value, playhead.value, timeline.value.toOutput(playhead.value))
+    saveBlob(`${fileStem()} cover.png`, blob)
+  } catch (e) {
+    console.error(e)
+    failure.value = 'The cover picture could not be made. Move to another moment and try again.'
+  }
 }
 
 type Picker = (o: object) => Promise<{ name: string; createWritable(): Promise<WritableStream<StreamTargetChunk>> }>
@@ -67,7 +83,7 @@ async function start() {
       writable,
       onProgress: (progress) => job.value && (job.value = { ...job.value, progress }),
     })
-    result.value = blob ? { url: URL.createObjectURL(blob), name, bytes: blob.size, seconds: timeline.value.duration } : { saved }
+    result.value = blob ? { url: URL.createObjectURL(blob), name, blob } : { saved }
   } catch (e) {
     if (!stop.signal.aborted) {
       console.error(e)
@@ -109,7 +125,8 @@ export function ExportPanel() {
         <div class="done">
           <h3>Your video is ready</h3>
           <video src={r.url} controls playsInline />
-          <a class="button primary wide" href={r.url} download={r.name}>Save video ({(r.bytes / 1e6).toFixed(1)} MB)</a>
+          {canShare(r.blob, r.name) && <button class="wide" onClick={() => void navigator.share({ files: [asFile(r.blob, r.name)] }).catch(() => {})}>Share to an app</button>}
+          <a class="button primary wide" href={r.url} download={r.name}>Save video ({(r.blob.size / 1e6).toFixed(1)} MB)</a>
         </div>
       )}
       {r && 'saved' in r && <div class="done"><h3>Your video is ready</h3><p>Saved as {r.saved}.</p></div>}
@@ -120,6 +137,8 @@ export function ExportPanel() {
       <button class="primary wide" onClick={start} disabled={!kept.value.length}>{r ? 'Export again' : 'Export video'}</button>
       <hr />
       <h3>Other files</h3>
+      <button class="wide" onClick={() => void saveCover()}>Save cover picture (PNG)</button>
+      <p class="hint">The moment at the playhead, in full quality, with its text.</p>
       <button class="wide" disabled={!captionsOut.value.length} onClick={() => saveText(`${fileStem()}.srt`, formatSrt(captionsOut.value))}>Save captions (SRT)</button>
       <p class="hint">Upload these to YouTube so people can turn captions on. {captionsOut.value.length ? '' : 'Make captions first.'}</p>
       <button class="wide" disabled={!cuts.value.length} onClick={() => saveText(`${fileStem()}.edl`, formatEdl(fileStem(), s.name, kept.value, s.fps))}>Save cut list (EDL)</button>

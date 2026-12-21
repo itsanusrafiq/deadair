@@ -7,7 +7,7 @@ import { Check, Choice, Slider } from './controls'
 import { Icon } from './icons'
 import { seek } from './player'
 import { guides } from './Preview'
-import { autoLevel, change, clock, cuts, editRange, notice, playhead, project, setCut, setFrame, setHook, setStyle, source, threshold, timeline, timeScript } from './store'
+import { autoLevel, change, clock, cuts, editRange, notice, playhead, project, saveLook, setCut, setFrame, setHook, setStyle, source, threshold, timeline, timeScript } from './store'
 
 const PACE = {
   gentle: { minSilence: 0.9, pad: 0.2 },
@@ -162,7 +162,10 @@ export function FramePanel() {
         <textarea id="hook" dir="auto" rows={2} maxLength={200} value={hook.text} placeholder="Why your videos lose people in 3 seconds" onInput={(e) => setHook({ text: e.currentTarget.value }, 'hook')} />
         <p class="hint">Shown at the top at the start, for people watching without sound.</p>
       </div>
-      {hook.text.trim() && <Slider label="Stays for" value={hook.seconds} min={1} max={15} step={0.5} show={`${hook.seconds} s`} onInput={(seconds) => setHook({ seconds }, 'hook-s')} />}
+      {hook.text.trim() !== '' && <Slider label="Stays for" value={hook.seconds} min={1} max={15} step={0.5} show={`${hook.seconds} s`} onInput={(seconds) => setHook({ seconds }, 'hook-s')} />}
+      <hr />
+      <button class="wide" onClick={saveLook}>Use this look for new videos</button>
+      <p class="hint">Remembers your pace, frame and caption style in this browser.</p>
     </>
   )
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { alignScript, captionAt, captionsFromScript, formatSrt, onOutput, parseSubtitles, splitWords } from '../src/core/captions'
+import { cleanProject, defaultProject, outputSize } from '../src/core/project'
 import { formatEdl } from '../src/core/edl'
 import { intersect, invert, length, normalise, rangeAt, subtract } from '../src/core/ranges'
 import { applyEdits, autoCuts, autoThreshold, findSpeech, keptRanges, RATE, toDb } from '../src/core/silence'
@@ -91,6 +92,10 @@ describe('captions', () => {
   it('respects the word limit', () => {
     for (const c of captionsFromScript('a b c d e f g h i j', [r(0, 5)], { maxWords: 3, maxChars: 99 })) expect(splitWords(c.text).length).toBeLessThanOrEqual(3)
   })
+  it('leaves no word stranded on its own', () => {
+    const [first] = [captionsFromScript('now try it with a video of your own', [r(0, 5)], { maxWords: 4, maxChars: 99 })]
+    expect(first.map((c) => splitWords(c.text).length)).toEqual([3, 3, 3])
+  })
   it('is empty for an empty script or no speech', () => {
     expect(captionsFromScript('  ', [r(0, 2)], { maxWords: 3, maxChars: 20 })).toEqual([])
     expect(captionsFromScript('hi', [], { maxWords: 3, maxChars: 20 })).toEqual([])
@@ -121,3 +126,23 @@ it('writes a gapless EDL', () => {
 })
 
 it('measures length', () => expect(length([r(0, 1), r(2, 4)])).toBe(3))
+
+describe('saved projects', () => {
+  it('survive a round trip', () => {
+    const p = defaultProject()
+    p.edits.push({ start: 1, end: 2, keep: true })
+    p.captions.push({ id: 'a', start: 0, end: 1, text: 'hi' })
+    expect(cleanProject(JSON.parse(JSON.stringify(p)))).toEqual(p)
+  })
+  it.each([null, 5, 'x', [], { cut: null, edits: 'no', captions: [null, { start: 3, end: 1 }], style: { font: 'evil', color: 'red' }, frame: { zoom: 1e9 } }])('repair %j', (bad) => {
+    const p = cleanProject(bad)
+    expect(p.style).toEqual(defaultProject().style)
+    expect(p.captions).toEqual([])
+    expect(p.frame.zoom).toBeLessThanOrEqual(3)
+  })
+  it('give encoders even sizes', () => {
+    expect(outputSize('9:16', 960, 540, 1080)).toEqual({ width: 1080, height: 1920 })
+    expect(outputSize('source', 853, 480, 720)).toEqual({ width: 1280, height: 720 })
+    expect(outputSize('source', 333, 777, 720).height % 2).toBe(0)
+  })
+})

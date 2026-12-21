@@ -5,7 +5,7 @@ import { FLOOR_DB, RATE } from '../core/silence'
 import type { Project } from '../core/project'
 import { Icon } from './icons'
 import { seek } from './player'
-import { captionsOut, clock, cuts, editRange, moveEdge, playhead, playing, project, selection, setCut, source, threshold } from './store'
+import { captionsOut, clock, cuts, editRange, keepOnly, mark, markHere, moveEdge, playhead, playing, project, selection, setCut, source, threshold } from './store'
 
 const HEIGHT = 132
 const RULER = 20
@@ -16,11 +16,12 @@ export const zoom = signal(0)
 const MAX_ZOOM = 240
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-/** Loudness to a share of half the wave height. */
-const tall = (db: number) => Math.max(0.012, (db - FLOOR_DB) / -FLOOR_DB)
+/** Loudness to a share of half the wave height. The curve gives loud and soft syllables a visible difference. */
+const CURVE = 2.2
+const tall = (db: number) => Math.max(0.012, ((Math.min(-6, db) - FLOOR_DB) / (-6 - FLOOR_DB)) ** CURVE)
 
 type Drag =
-  | { mode: 'edge'; side: 'start' | 'end'; cut: { start: number; end: number }; edits: Project['edits'] }
+  | { mode: 'edge'; side: 'start' | 'end'; cut: { start: number; end: number }; edits: Project['edits']; moved: boolean; x: number }
   | { mode: 'select'; from: number; moved: boolean; x: number }
   | { mode: 'level' }
 
@@ -121,6 +122,15 @@ export function Tape() {
       g.fillRect(X(sel.end) - 1, RULER, 2, WAVE)
     }
 
+    if (mark.value !== null) {
+      const [a, b] = [mark.value, playhead.value].sort((p, q) => p - q)
+      g.fillStyle = css('--splice')
+      g.globalAlpha = 0.28
+      g.fillRect(X(a), RULER, (b - a) * pps, WAVE)
+      g.globalAlpha = 1
+      g.fillRect(X(mark.value) - 1, RULER, 2, WAVE)
+    }
+
     // Silence level, mirrored like the wave
     const h = tall(th) * (WAVE / 2 - 5)
     g.strokeStyle = css('--level')
@@ -166,7 +176,7 @@ export function Tape() {
   useEffect(draw)
   useSignalEffect(() => {
     // Read here so the drawing follows these without a full re-render.
-    void [playhead.value, cuts.value, selection.value, threshold.value, project.value.captions, captionsOut.value]
+    void [mark.value, playhead.value, cuts.value, selection.value, threshold.value, project.value.captions, captionsOut.value]
     const box = scroller.current
     if (box && playing.value) {
       const x = playhead.value * pps
@@ -221,7 +231,7 @@ export function Tape() {
   }
   const levelAt = (y: number) => {
     const share = Math.abs(y - RULER - WAVE / 2) / (WAVE / 2 - 5)
-    return Math.round(Math.max(-68, Math.min(-6, FLOOR_DB + share * -FLOOR_DB)))
+    return Math.round(Math.max(-68, Math.min(-6, FLOOR_DB + share ** (1 / CURVE) * (-6 - FLOOR_DB))))
   }
 
   const down = (e: PointerEvent) => {
@@ -229,7 +239,7 @@ export function Tape() {
     const { t, y } = at(e)
     const touch = e.pointerType === 'touch'
     const edge = edgeNear(t, y, touch)
-    if (edge) drag.current = { mode: 'edge', side: edge.side, cut: edge.cut, edits: project.value.edits }
+    if (edge) drag.current = { mode: 'edge', side: edge.side, cut: edge.cut, edits: project.value.edits, moved: false, x: e.clientX }
     else if (!touch && nearLevel(y)) drag.current = { mode: 'level' }
     else drag.current = { mode: 'select', from: t, moved: false, x: e.clientX }
     if (!touch || edge) canvas.current!.setPointerCapture(e.pointerId)
@@ -238,7 +248,10 @@ export function Tape() {
     const { t, y } = at(e)
     const d = drag.current
     if (!d) return setCursor(edgeNear(t, y, false) ? 'ew-resize' : nearLevel(y) ? 'ns-resize' : 'text')
-    if (d.mode === 'edge') moveEdge(d.cut, d.side, t, d.edits)
+    if (d.mode === 'edge') {
+      // A tap near an edge is still a tap.
+      if (d.moved || Math.abs(e.clientX - d.x) > 3) (d.moved = true), moveEdge(d.cut, d.side, t, d.edits)
+    }
     else if (d.mode === 'level') setCut({ threshold: levelAt(y) }, 'threshold')
     else if (e.pointerType !== 'touch' && (d.moved || Math.abs(e.clientX - d.x) > 5)) {
       d.moved = true
@@ -248,11 +261,11 @@ export function Tape() {
   const up = (e: PointerEvent) => {
     const d = drag.current
     drag.current = null
-    if (d?.mode !== 'select' || d.moved) return
+    if (!d || d.mode === 'level' || d.moved) return
     const { t, y } = at(e)
     seek(t)
     const i = rangeAt(cuts.value, t)
-    selection.value = i >= 0 && y > RULER && y < RULER + WAVE ? { ...cuts.value[i] } : null
+    selection.value = mark.value === null && i >= 0 && y > RULER && y < RULER + WAVE ? { ...cuts.value[i] } : null
   }
 
   const sel = selection.value
@@ -267,10 +280,21 @@ export function Tape() {
             <span>{allCut ? 'Cut piece' : 'Selected'}, {(sel.end - sel.start).toFixed(1)} s</span>
             {allCut ? <button class="small" onClick={() => act(true)}>Put back</button> : <button class="small" onClick={() => act(false)}><Icon name="cut" />Cut this</button>}
             {!allCut && cuts.value.some((c) => c.start < sel.end && c.end > sel.start) && <button class="small" onClick={() => act(true)}>Keep all of it</button>}
+            {!allCut && <button class="small" onClick={() => (keepOnly(sel.start, sel.end), (selection.value = null))}>Keep only this</button>}
             <button class="small quiet" onClick={() => (selection.value = null)}>Cancel</button>
           </>
+        ) : mark.value !== null ? (
+          <>
+            <span>From {clock(mark.value, true)}</span>
+            <button class="small" onClick={markHere} disabled={Math.abs(playhead.value - mark.value) < 0.02}>Select to here</button>
+            <button class="small quiet" onClick={() => (mark.value = null)}>Cancel</button>
+          </>
         ) : (
-          <span class="quiet-text">Click a striped piece to put it back. Drag across the tape to cut more.</span>
+          <>
+            <button class="small" onClick={markHere}>Select from here</button>
+            <span class="quiet-text mouse-only">or drag across the tape. Click a striped piece to put it back.</span>
+            <span class="quiet-text touch-only">Tap a striped piece to put it back.</span>
+          </>
         )}
         <span class="zoomer">
           <button class="ghost" onClick={() => setZoom(pps / 1.6)} disabled={pps <= fit * 1.01} aria-label="Zoom out"><Icon name="minus" /></button>

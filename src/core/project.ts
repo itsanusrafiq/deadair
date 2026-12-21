@@ -37,7 +37,7 @@ export const defaultProject = (): Project => ({
   script: '',
   maxWords: 4,
   captions: [],
-  style: { show: true, font: 'archivo', look: 'outline', size: 0.075, y: 0.68, color: '#ffffff', accent: '#ffd60a', highlight: true, upper: false },
+  style: { show: true, font: 'archivo', look: 'outline', size: 0.075, y: 0.73, color: '#ffffff', accent: '#ffd60a', highlight: true, upper: false },
   frame: { aspect: '9:16', fill: true, x: 0, y: 0, zoom: 1, punch: 0 },
   hook: { text: '', seconds: 3 },
   level: true,

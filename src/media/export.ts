@@ -1,7 +1,7 @@
 import { AudioBufferSink, AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, StreamTarget, VideoSampleSink, canEncodeAudio, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec, type StreamTargetChunk } from 'mediabunny'
 import type { Caption } from '../core/captions'
 import { outputSize, type Project } from '../core/project'
-import type { Range } from '../core/ranges'
+import { rangeAt, type Range } from '../core/ranges'
 import { RATE } from '../core/silence'
 import { drawOverlay, drawPicture, loadFonts } from './draw'
 import { UserError, type Source } from './source'
@@ -168,3 +168,21 @@ async function copyAudio(sink: AudioBufferSink, r: Range, frames: number, o: Aud
   while (blockStart < frames) await flush()
 }
 
+
+/** One full-size still of the finished look. */
+export async function makeCover(source: Source, project: Project, kept: Range[], captions: Caption[], t: number, out: number) {
+  await loadFonts(project.style.font, project.hook.text + captions.map((c) => c.text).join(''))
+  const size = outputSize(project.frame.aspect, source.width, source.height, 1080)
+  const canvas = document.createElement('canvas')
+  Object.assign(canvas, size)
+  const ctx = canvas.getContext('2d', { alpha: false })!
+  const sample = await new VideoSampleSink(source.video).getSample(t)
+  if (!sample) throw new Error('no picture at this time')
+  try {
+    drawPicture(ctx, (c, ...a) => sample.draw(c, ...a), { ...size, sourceWidth: source.width, sourceHeight: source.height, closer: rangeAt(kept, t) % 2 === 1 }, project.frame)
+    drawOverlay(ctx, size.width, size.height, out, captions, project)
+  } finally {
+    sample.close()
+  }
+  return new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('no image'))), 'image/png'))
+}

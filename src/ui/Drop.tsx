@@ -2,7 +2,7 @@ import { useRef, useState } from 'preact/hooks'
 import { cancelOpen, openFile, opening, problem } from './store'
 
 // Loudness of a real sentence with its pauses, drawn as tape. [bars, is it silence]
-const PIECES: [number, boolean][] = [[13, false], [9, true], [18, false], [14, true], [11, false], [7, true], [16, false]]
+const PIECES: [number, boolean][] = [[13, false], [9, true], [18, false], [14, true], [11, false], [7, true], [16, false], [12, true], [14, false], [8, true], [20, false], [10, true], [22, false], [9, true], [17, false]]
 
 function HeroTape() {
   let n = 0

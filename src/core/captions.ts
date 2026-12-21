@@ -93,20 +93,29 @@ export interface Chunking {
 let counter = 0
 export const newId = () => `${Date.now().toString(36)}${(counter++).toString(36)}`
 
+/** Shares a phrase out evenly, so five words become 3 + 2 and not 4 + 1. */
+function evenLines(phrase: Word[], maxWords: number, maxChars: number) {
+  if (!phrase.length) return []
+  const chars = (ws: Word[]) => ws.reduce((s, w) => s + w.text.length + 1, -1)
+  for (let n = Math.ceil(phrase.length / maxWords); n < phrase.length; n++) {
+    const lines = Array.from({ length: n }, (_, i) => phrase.slice(Math.round((i * phrase.length) / n), Math.round(((i + 1) * phrase.length) / n)))
+    if (lines.every((l) => l.length <= maxWords && (l.length === 1 || chars(l) <= maxChars))) return lines
+  }
+  return phrase.map((w) => [w])
+}
+
 /** Groups timed words into on-screen captions. */
 export function chunk(groups: Word[][], { maxWords, maxChars }: Chunking): Caption[] {
   const out: Caption[] = []
   for (const group of groups) {
-    let line: Word[] = []
+    let phrase: Word[] = []
     const flush = () => {
-      if (line.length) out.push({ id: newId(), start: line[0].start, end: line.at(-1)!.end, text: line.map((w) => w.text).join(' ') })
-      line = []
+      for (const line of evenLines(phrase, maxWords, maxChars)) out.push({ id: newId(), start: line[0].start, end: line.at(-1)!.end, text: line.map((w) => w.text).join(' ') })
+      phrase = []
     }
     for (const w of group) {
-      const chars = line.reduce((s, x) => s + x.text.length + 1, 0) + w.text.length
-      if (line.length && (line.length >= maxWords || chars > maxChars)) flush()
-      line.push(w)
-      if (FULL_STOP.test(w.text) || (PAUSE_MARK.test(w.text) && line.length > 1)) flush()
+      phrase.push(w)
+      if (FULL_STOP.test(w.text) || (PAUSE_MARK.test(w.text) && phrase.length > 1)) flush()
     }
     flush()
   }

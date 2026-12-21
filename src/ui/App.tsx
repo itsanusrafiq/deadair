@@ -7,7 +7,7 @@ import { Icon } from './icons'
 import { CaptionPanel, CutPanel, FramePanel } from './panels'
 import { nudge, pause, seek, toggle } from './player'
 import { Preview } from './Preview'
-import { canRedo, canUndo, clock, closeFile, cuts, editRange, notice, openFile, playhead, redo, selection, source, timeline, undo } from './store'
+import { canRedo, canUndo, clock, closeFile, cuts, editRange, mark, markHere, notice, openFile, opening, playhead, problem, redo, selection, source, timeline, undo } from './store'
 import { Tape } from './Tape'
 
 const TABS = { cuts: 'Cuts', captions: 'Captions', frame: 'Frame', export: 'Export' }
@@ -37,7 +37,8 @@ function onKey(e: KeyboardEvent) {
   else if (k === 'arrowright') e.preventDefault(), nudge(e.shiftKey ? 0.1 : 1)
   else if (k === ']') jumpCut(1)
   else if (k === '[') jumpCut(-1)
-  else if (k === 'escape') selection.value = null
+  else if (k === 's') markHere()
+  else if (k === 'escape') (selection.value = null), (mark.value = null)
   else if (k === 'x' || k === 'delete' || k === 'backspace') {
     const s = selection.value
     if (s) editRange(s.start, s.end, false), (selection.value = null)
@@ -52,6 +53,7 @@ const KEYS: [string, string][] = [
   ['← →', 'Move one second'],
   ['Shift ← →', 'Move a tenth of a second'],
   ['[ ]', 'Previous or next cut'],
+  ['S', 'Start a selection, then finish it'],
   ['X', 'Cut the selection'],
   ['B', 'Put the selected cut back'],
   ['Ctrl Z', 'Undo'],
@@ -88,13 +90,14 @@ function Tabs() {
 function Editor() {
   const s = source.value!
   const keys = useRef<HTMLDialogElement>(null)
-  const saved = s.duration - timeline.value.duration
+  // From the rounded times on screen, so the sum always adds up.
+  const saved = Math.round(s.duration) - Math.round(timeline.value.duration)
   return (
     <div class="editor">
       <header>
-        <button class="brand" onClick={() => { pause(); clearResult(); closeFile() }} title="Close this video"><Mark />Dead Air</button>
+        <button class="brand" onClick={() => { pause(); clearResult(); closeFile() }} title="Close this video"><Logo />Dead Air</button>
         <span class="file" title={s.name}>{s.name}</span>
-        <p class="sum"><span>{clock(s.duration)}</span> is now <b>{clock(timeline.value.duration)}</b>{saved >= 0.5 && <span class="saved">{clock(saved)} of dead air gone</span>}</p>
+        <p class="sum"><span>{clock(s.duration)}</span> is now <b>{clock(timeline.value.duration)}</b>{saved > 0 && <span class="saved">{clock(saved)} of dead air gone</span>}</p>
         <button class="ghost" onClick={undo} disabled={!canUndo.value} aria-label="Undo"><Icon name="undo" /></button>
         <button class="ghost" onClick={redo} disabled={!canRedo.value} aria-label="Redo"><Icon name="redo" /></button>
         <button class="ghost keys-button" onClick={() => keys.current!.showModal()} aria-label="Keyboard shortcuts"><Icon name="keys" /></button>
@@ -113,7 +116,7 @@ function Editor() {
   )
 }
 
-export function Mark() {
+export function Logo() {
   return (
     <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
       <rect width="32" height="32" rx="7" fill="#3b2620" />
@@ -152,15 +155,16 @@ export function App() {
       removeEventListener('beforeunload', warn)
     }
   }, [])
-  const text = notice.value
+  const o = opening.value
+  const text = notice.value || (source.value && (o ? `Listening to ${o.name}, ${Math.round(o.progress * 100)}%` : problem.value))
   useEffect(() => {
     if (!text) return
-    const t = setTimeout(() => (notice.value = ''), 4500)
+    const t = setTimeout(() => ((notice.value = ''), source.value && (problem.value = '')), 5000)
     return () => clearTimeout(t)
   }, [text])
   return (
     <>
-      {source.value ? <Editor key={source.value.name} /> : <><div class="top"><Mark />Dead Air</div><Drop /></>}
+      {source.value ? <Editor key={source.value.name} /> : <><div class="top"><Logo />Dead Air</div><Drop /></>}
       <div class="toast" role="status">{text && <p>{text}</p>}</div>
       {over && <div class="drop-over"><p>Drop to open</p></div>}
     </>

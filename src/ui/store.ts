@@ -74,6 +74,48 @@ export function editRange(start: number, end: number, keep: boolean) {
   if (end - start > 0.01) change({ edits: [...project.value.edits, { start, end, keep }] })
 }
 
+/** Where a selection was started from the playhead. Works without dragging, so it suits touch and keyboard. */
+export const mark = signal<number | null>(null)
+export function markHere() {
+  const t = playhead.value
+  if (mark.value === null) {
+    selection.value = null
+    mark.value = t
+    return
+  }
+  const [start, end] = [mark.value, t].sort((a, b) => a - b)
+  mark.value = null
+  if (end - start > 0.02) selection.value = { start, end }
+}
+
+/** Turns one part of a long recording into its own clip. */
+export function keepOnly(start: number, end: number) {
+  const s = source.value
+  if (!s || end - start < 0.1) return
+  change({ edits: [...project.value.edits, { start: 0, end: start, keep: false }, { start: end, end: s.duration, keep: false }].filter((e) => e.end > e.start) })
+  playhead.value = kept.value[0]?.start ?? start
+}
+
+const LOOK = 'deadair:look'
+/** Remembers pace, frame and caption style for every new video. */
+export function saveLook() {
+  const { cut, style, frame, maxWords, level } = project.value
+  try {
+    // The silence level belongs to one recording, so it is not carried over.
+    localStorage.setItem(LOOK, JSON.stringify({ cut: { ...cut, threshold: null }, style, frame, maxWords, level }))
+    notice.value = 'New videos will start with this look.'
+  } catch {
+    notice.value = 'This browser is blocking storage, so the look was not saved.'
+  }
+}
+function startingProject() {
+  try {
+    return cleanProject(JSON.parse(localStorage.getItem(LOOK) ?? '{}'))
+  } catch {
+    return defaultProject()
+  }
+}
+
 /** Moves one edge of a cut. While dragging, only the final position is stored. */
 export function moveEdge(cut: { start: number; end: number }, side: 'start' | 'end', to: number, baseEdits: Project['edits']) {
   const next = [...baseEdits]
@@ -139,14 +181,14 @@ export async function openFile(file: File) {
     batch(() => {
       closeFile()
       videoUrl.value = URL.createObjectURL(file)
-      project.value = saved ?? defaultProject()
+      project.value = saved ?? startingProject()
       source.value = s
       playhead.value = kept.value[0]?.start ?? 0
       if (saved) notice.value = 'Your last edit of this file is back.'
     })
   } catch (e) {
     if (mine !== opener || (e as Error).name === 'AbortError') return
-    console.error(e)
+    if (!(e instanceof UserError)) console.error(e)
     problem.value = e instanceof UserError ? e.message : 'This file could not be opened. It may be damaged or still copying.'
   } finally {
     if (mine === opener) opening.value = null
@@ -167,6 +209,7 @@ export function closeFile() {
     videoUrl.value = ''
     playing.value = false
     selection.value = null
+    mark.value = null
     past.value = []
     future.value = []
     lastKey = ''
