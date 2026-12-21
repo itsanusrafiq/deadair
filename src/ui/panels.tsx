@@ -31,7 +31,7 @@ export function CutPanel() {
       <Slider label="Shortest pause to cut" value={c.minSilence} min={0.1} max={2} step={0.01} show={`${c.minSilence.toFixed(2)} s`} onInput={(minSilence) => setCut({ minSilence }, 'min')} />
       <Slider label="Breathing room" value={c.pad} min={0} max={0.5} step={0.01} show={`${c.pad.toFixed(2)} s`} hint="Silence left before and after each piece of speech." onInput={(pad) => setCut({ pad }, 'pad')} />
       <div class="list-head">
-        <h3>{cuts.value.length} {cuts.value.length === 1 ? 'cut' : 'cuts'}</h3>
+        <h2>{cuts.value.length} {cuts.value.length === 1 ? 'cut' : 'cuts'}</h2>
         {project.value.edits.length > 0 && <button class="link" onClick={() => change({ edits: [] })}>Clear my changes</button>}
       </div>
       {cuts.value.length ? (
@@ -104,7 +104,7 @@ export function CaptionPanel() {
           <Check label="Colour the word being said" checked={p.style.highlight} onChange={(highlight) => setStyle({ highlight })} />
           <Check label="Capital letters" checked={p.style.upper} onChange={(upper) => setStyle({ upper })} />
           <div class="list-head">
-            <h3>{p.captions.length} captions</h3>
+            <h2>{p.captions.length} captions</h2>
             <button class="link" onClick={() => change({ captions: [] })}>Remove all</button>
           </div>
           <ul class="rows captions">

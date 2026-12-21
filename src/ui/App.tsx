@@ -96,7 +96,7 @@ function Editor() {
     <div class="editor">
       <header>
         <button class="brand" onClick={() => { pause(); clearResult(); closeFile() }} title="Close this video"><Logo />Dead Air</button>
-        <span class="file" title={s.name}>{s.name}</span>
+        <h1 class="file" title={s.name}>{s.name}</h1>
         <p class="sum"><span>{clock(s.duration)}</span> is now <b>{clock(timeline.value.duration)}</b>{saved > 0 && <span class="saved">{clock(saved)} of dead air gone</span>}</p>
         <button class="ghost" onClick={undo} disabled={!canUndo.value} aria-label="Undo"><Icon name="undo" /></button>
         <button class="ghost" onClick={redo} disabled={!canRedo.value} aria-label="Redo"><Icon name="redo" /></button>
@@ -164,7 +164,7 @@ export function App() {
   }, [text])
   return (
     <>
-      {source.value ? <Editor key={source.value.name} /> : <><div class="top"><Logo />Dead Air</div><Drop /></>}
+      {source.value ? <Editor key={source.value.name} /> : <><header class="top"><Logo />Dead Air</header><Drop /></>}
       <div class="toast" role="status">{text && <p>{text}</p>}</div>
       {over && <div class="drop-over"><p>Drop to open</p></div>}
     </>

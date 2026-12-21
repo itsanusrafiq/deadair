@@ -63,7 +63,7 @@ export function autoCuts(db: ArrayLike<number>, duration: number, s: CutSettings
   const speech = findSpeech(db, s.threshold ?? autoThreshold(db), s.minSilence)
   // A recording with no voice at all is left alone rather than deleted.
   if (!speech.length) return []
-  return invert(normalise(speech.map((r) => ({ start: r.start - s.pad, end: r.end + s.pad })), duration), duration).filter((r) => r.end - r.start >= 0.04)
+  return invert(normalise(speech.map((r) => ({ start: r.start - s.pad, end: r.end + s.pad })), duration), duration).filter((r) => r.end - r.start >= 0.1)
 }
 
 export function applyEdits(cuts: Range[], edits: Edit[], duration: number): Range[] {

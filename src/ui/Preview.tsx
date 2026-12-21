@@ -65,7 +65,7 @@ export function Preview() {
   const up = () => (drag.current = null)
 
   return (
-    <section class="stage" aria-label="Preview">
+    <main class="stage" aria-label="Preview">
       <div class="screen" style={{ aspectRatio: `${size.width} / ${size.height}`, '--ar': size.width / size.height }}>
         <canvas ref={ref} width={size.width} height={size.height} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} role="img" aria-label="Your video with cuts, framing and captions" />
         {guides.value && size.height > size.width * 1.5 && (
@@ -83,6 +83,6 @@ export function Preview() {
         <button class="ghost" onClick={() => nudge(5)} aria-label="Forward 5 seconds"><Icon name="next" /></button>
         <span class="time"><b>{clock(out, true)}</b> of {clock(timeline.value.duration, true)}</span>
       </div>
-    </section>
+    </main>
   )
 }

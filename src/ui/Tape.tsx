@@ -277,7 +277,7 @@ export function Tape() {
       <div class="tape-bar">
         {sel ? (
           <>
-            <span>{allCut ? 'Cut piece' : 'Selected'}, {(sel.end - sel.start).toFixed(1)} s</span>
+            <span><span class="wide-only">{allCut ? 'Cut piece' : 'Selected'}, </span>{(sel.end - sel.start).toFixed(1)} s</span>
             {allCut ? <button class="small" onClick={() => act(true)}>Put back</button> : <button class="small" onClick={() => act(false)}><Icon name="cut" />Cut this</button>}
             {!allCut && cuts.value.some((c) => c.start < sel.end && c.end > sel.start) && <button class="small" onClick={() => act(true)}>Keep all of it</button>}
             {!allCut && <button class="small" onClick={() => (keepOnly(sel.start, sel.end), (selection.value = null))}>Keep only this</button>}

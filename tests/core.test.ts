@@ -48,6 +48,15 @@ describe('silence', () => {
     expect(t).toBeGreaterThan(-55)
     expect(t).toBeLessThan(-30)
   })
+  it.each([[-15, -30], [-28, -48], [-12, -62]])('finds the pause with voice at %i dB and room noise at %i dB', (voice, room) => {
+    // Speech rises and falls, and dips between words.
+    const wobble = (secs: number) => Array.from({ length: secs * RATE }, (_, i) => (i % 25 < 5 ? voice - 14 : voice - 5 + 5 * Math.sin(i / 3)))
+    const noise = (secs: number) => Array.from({ length: secs * RATE }, (_, i) => room + 2 * Math.sin(i))
+    const cuts = autoCuts([...wobble(4), ...noise(1.5), ...wobble(4)], 9.5, { ...base, threshold: null })
+    expect(cuts).toHaveLength(1)
+    expect(cuts[0].start).toBeCloseTo(4, 0)
+    expect(cuts[0].end).toBeCloseTo(5.5, 0)
+  })
   it('does not cut steady talking with no pauses', () => expect(autoCuts(levels([5, -20]), 5, { ...base, threshold: null })).toEqual([]))
   it('lays edits over cuts in order', () => {
     const cuts = [r(1, 2), r(4, 5)]

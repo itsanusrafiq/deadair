@@ -1,8 +1,11 @@
 import { useRef, useState } from 'preact/hooks'
-import { cancelOpen, openFile, opening, problem } from './store'
+import { cancelOpen, openFile, opening, problem, project, source } from './store'
 
 // Loudness of a real sentence with its pauses, drawn as tape. [bars, is it silence]
 const PIECES: [number, boolean][] = [[13, false], [9, true], [18, false], [14, true], [11, false], [7, true], [16, false], [12, true], [14, false], [8, true], [20, false], [10, true], [22, false], [9, true], [17, false]]
+
+const SAMPLE_SCRIPT =
+  'Hi, this is a sample for Dead Air. When you talk to a camera, you stop to think. You breathe, and you look at your notes. That is normal. But the people watching do not wait. So this tool finds every pause, and closes it. Your words stay exactly as you said them. Now try it with a video of your own.'
 
 function HeroTape() {
   let n = 0
@@ -33,6 +36,8 @@ export function Drop() {
       const res = await fetch(`${import.meta.env.BASE_URL}sample.webm`)
       if (!res.ok) throw new Error(String(res.status))
       await openFile(new File([await res.blob()], 'sample.webm', { type: 'video/webm' }))
+      // The words are ready, so making captions is one click away.
+      if (source.value && !project.value.script) project.value = { ...project.value, script: SAMPLE_SCRIPT }
     } catch {
       problem.value = 'The sample could not be loaded. Check your connection, or open a video of your own.'
     } finally {
@@ -54,7 +59,7 @@ export function Drop() {
           <>
             <button class="primary big" onClick={() => input.current!.click()}>Open a video</button>
             <button class="big" onClick={sample} disabled={sampleBusy}>Try the sample</button>
-            <p class="hint">or drop a file anywhere on this page</p>
+            <p class="hint mouse-only">or drop a file anywhere on this page</p>
           </>
         )}
         <input ref={input} type="file" accept="video/*,.mkv,.mov,.mp4,.webm,.m4v" hidden onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) void openFile(f); e.currentTarget.value = '' }} />

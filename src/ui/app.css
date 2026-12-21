@@ -12,6 +12,9 @@
   --bad: light-dark(#ae1428, #ff9aa5);
   font: 400 15px/1.45 'Archivo Variable', system-ui, sans-serif;
 }
+/* A page that hosts Dead Air can force one theme. */
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
 /* Tape is the same physical thing in either light. */
 :root {
   --tape: #3b2620;
@@ -24,7 +27,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bench); color: var(--ink); -webkit-text-size-adjust: 100%; }
 h1, h2, h3, p, dl, dd, ul, fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-h3 { font-size: 15px; font-weight: 650; }
+h2 { font-size: 15px; font-weight: 650; }
 ul { list-style: none; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
 [hidden] { display: none !important; }
@@ -74,9 +77,9 @@ progress::-moz-progress-bar { background: var(--wave); }
 
 /* Editor */
 .editor { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 360px; grid-template-areas: 'head head' 'stage panel' 'tape tape'; }
-header { grid-area: head; display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.editor > header { grid-area: head; display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .brand { background: none; border: 0; padding: 0 6px 0 0; font-weight: 700; font-stretch: 115%; white-space: nowrap; }
-.file { color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.file { font-size: inherit; font-weight: 400; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
 .sum { margin-inline: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sum b { font-size: 19px; font-weight: 720; }
 .saved { margin-left: 14px; color: var(--quiet); }
@@ -163,12 +166,13 @@ dt { font-weight: 650; }
   .stage { padding: 8px; }
   .brand { font-size: 0; gap: 0; }
   .keys-button { display: none; }
-  header { padding: 6px 10px; gap: 2px; }
+  .editor > header { padding: 6px 10px; gap: 2px; }
   .sum { margin-inline: 4px auto; font-size: 14px; }
   .sum b { font-size: 17px; }
   .panel { border-left: 0; border-top: 1px solid var(--line); }
   .tape-bar { padding: 0 10px; font-size: 13px; gap: 6px; }
-  .tape-bar .small { padding: 0 8px; }
+  .tape-bar .small { padding: 0 8px; white-space: nowrap; }
+  .tape-bar .small .icon, .wide-only { display: none; }
   .lock { display: none; }
   .toast { top: 56px; }
   textarea, input[type='text'] { font-size: 16px; }

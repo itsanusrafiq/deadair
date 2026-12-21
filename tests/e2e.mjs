@@ -2,7 +2,7 @@
 // Usage: node tests/e2e.mjs [folder for screenshots]
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -41,13 +41,13 @@ async function open(file, options = {}) {
 }
 const editor = (page) => page.waitForSelector('.editor', { timeout: 20000 })
 const tab = (page, name) => page.getByRole('tab', { name }).click()
-const cutCount = async (page) => parseInt(await page.locator('.list-head h3').innerText())
+const cutCount = async (page) => parseInt(await page.locator('.list-head h2').innerText())
 async function save(page, out) {
   await tab(page, 'Export')
   await page.getByText('720p').click()
   await page.getByRole('button', { name: 'Export video' }).click()
-  await page.waitForSelector('.done a, .error', { timeout: 60000 })
-  const [d] = await Promise.all([page.waitForEvent('download'), page.locator('.done a').click()])
+  await page.waitForSelector('.done .primary, .error', { timeout: 60000 })
+  const [d] = await Promise.all([page.waitForEvent('download'), page.locator('.done .primary').click()])
   await d.saveAs(out)
 }
 const probe = (file) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', file])).streams
@@ -199,6 +199,28 @@ const tests = {
     }
     assert.deepEqual(page.errors, [])
   },
+}
+
+for (const colorScheme of ['light', 'dark']) {
+  tests[`accessibility, ${colorScheme}`] = async () => {
+    const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
+    const page = await open(null, { colorScheme, reducedMotion: 'reduce' })
+    const check = async (where) => {
+      await page.evaluate(axe)
+      const bad = await page.evaluate(async () => (await window.axe.run()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target} ${n.any[0]?.message ?? ''}`).slice(0, 3).join(' | ')}`))
+      assert.deepEqual(bad, [], where)
+    }
+    await check('front page')
+    await page.getByRole('button', { name: 'Try the sample' }).click()
+    await editor(page)
+    await check('cuts')
+    await tab(page, 'Captions')
+    await page.getByRole('button', { name: 'Make captions' }).click()
+    for (const name of ['Captions', 'Frame', 'Export']) {
+      await tab(page, name)
+      await check(name)
+    }
+  }
 }
 
 let failed = 0
