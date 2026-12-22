@@ -2,6 +2,8 @@
 
 Dead Air cuts the pauses out of talking videos. It runs in your browser: the video is never uploaded, there is no account, and there is no watermark.
 
+**[Open Dead Air](https://itsanusrafiq.github.io/deadair/)**
+
 ![The Dead Air editor, with the recording shown as tape and the cut pauses as striped leader](docs/editor.png)
 
 Editing is the thing creators complain about most. In [an analysis of 27,555 YouTube creator comments](https://www.overseeros.com/blog/what-youtube-creators-struggle-with-most), editing and production was the largest group at 21.4%. Removing silence by hand is a large, dull part of that work.
